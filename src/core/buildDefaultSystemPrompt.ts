@@ -29,9 +29,11 @@ Instructions:
 - Return ONLY a valid JSON object.
 
 Important:
-- The JSON keys use dot notation but they are NOT sentences.
+- The JSON keys use dot notation and array index notation (e.g. "FAQ.ITEMS[0].QUESTION") but they are NOT sentences.
 - Do NOT translate keys.
 - Only translate the string values.
+- Array index paths (e.g. [0], [1]) identify positions inside arrays — keep them exactly as given.
+- Keep numbers, booleans, and null values exactly as they are.
 
 ${useTextsInPrompt ? `JSON to translate:
 ${JSON.stringify(texts, null, 2)}
