@@ -15,7 +15,7 @@ Integrates with OpenAI (default), Anthropic, Gemini, DeepSeek, or any custom AI 
 - **Translation cache** — reuses previous translations, saves API calls and tokens
 - **Prompt cache** — system instructions built once per locale pair
 - **Parallel processing** — configure concurrency per locale or per file for speed
-- **Glossary** — enforce specific term translations per locale
+- **Zero-fallback guarantee** — retries incomplete chunks, auto-corrects previous fallbacks
 - **Retry with exponential backoff** — handles rate-limit and transient failures
 - **Dry-run mode** — preview changes without writing files
 - **Git-diff mode** — only translate files changed since last commit (great for CI)
@@ -443,7 +443,7 @@ AI translation quality degrades with very long strings. Break paragraphs into sm
 
 ## Technologies
 
-Node.js · TypeScript · OpenAI SDK
+Node.js · TypeScript · OpenAI · Anthropic · Gemini · DeepSeek
 
 ---
 

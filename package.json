@@ -1,7 +1,7 @@
 {
   "name": "@tiagogcastro/ai-i18n-translate",
   "version": "2.0.0",
-  "description": "A TypeScript library to automatically translate JSON localization files while preserving the base language key structure and order using AI.",
+  "description": "AI-powered i18n JSON translation CLI and library. Translates locale files automatically using OpenAI, Anthropic, Gemini, or DeepSeek. Supports parallel processing, translation caching, zero-fallback retry, dry-run, git-diff mode, markdown reports, and custom AI providers.",
   "author": "Tiago Gonçalves de Castro <tiagogcastro1@gmail.com> (https://github.com/tiagogcastro)",
   "files": [
     "dist"
@@ -41,7 +41,14 @@
     "localization",
     "json",
     "openai",
-    "deepseek"
+    "deepseek",
+    "anthropic",
+    "gemini",
+    "cli",
+    "translation",
+    "locale",
+    "internationalization",
+    "l10n"
   ],
   "license": "ISC",
   "bugs": {
