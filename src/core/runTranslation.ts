@@ -1,9 +1,15 @@
 import { processTranslation } from '@/core/processTranslation';
 import { generateSummaryMarkdown, saveSummary } from "@/services/report.service";
+import { loadTranslationCache, saveTranslationCache } from "@/services/cache.service";
 import { ProcessTranslationResult, TranslateChunkFunction, TranslateOptions } from "@/types";
 import { getAllJsonFilesFromLocale } from "@/utils/filesystem.utils";
+import { mapPool } from "@/utils/concurrency.utils";
 import fs from "fs-extra";
+import { exec } from "child_process";
+import { promisify } from "util";
 import path from "path";
+
+const execAsync = promisify(exec);
 
 /**
  * Validates locale strings to prevent path traversal and duplicate work.
@@ -45,16 +51,33 @@ export async function runTranslation({
   model,
   basePath,
   chunkSize = 10,
+  parallelLocales = 1,
+  parallelFiles = 1,
   context,
   reportOptions,
   OPENAI_API_KEY,
   translateChunk,
+  cache = true,
+  dryRun = false,
+  maxRetries = 0,
+  retryBaseDelayMs = 1000,
+  gitDiff = false,
+  validate = false,
+  onProgress,
 }: TranslateOptions & { translateChunk?: TranslateChunkFunction }) {
   const startedAt = new Date();
+
+  if (cache) {
+    await loadTranslationCache(basePath);
+  }
 
   const locales = validateLocales(baseLocale, targetLocales);
 
   let totalAIRequests = 0;
+  let totalPromptTokens = 0;
+  let totalCompletionTokens = 0;
+  let totalTokens = 0;
+  let totalCachedPromptTokens = 0;
   let totalKeysAdded = 0;
   let totalKeysRemoved = 0;
   let totalKeysFallback = 0;
@@ -91,6 +114,36 @@ export async function runTranslation({
   if (effectiveFolderMode) {
     baseFiles = await getAllJsonFilesFromLocale({ basePath, locale: baseLocale });
     baseFiles.sort();
+
+    if (gitDiff) {
+      try {
+        const { stdout } = await execAsync("git diff --name-only HEAD", {
+          cwd: basePath,
+        });
+        const changedFiles = new Set(
+          stdout
+            .trim()
+            .split("\n")
+            .filter(Boolean)
+            .map((f) => path.resolve(basePath, f)),
+        );
+
+        baseFiles = baseFiles.filter((file) => changedFiles.has(file));
+
+        if (baseFiles.length === 0) {
+          console.log("[ai-i18n-translate] No changed base files detected (git diff). Nothing to do.");
+          return;
+        }
+
+        console.log(
+          `[ai-i18n-translate] git-diff mode: filtered from ${baseFiles.length} changed files.`,
+        );
+      } catch (gitError: any) {
+        console.warn(
+          `[ai-i18n-translate] Could not run git diff: ${gitError.message}. Falling back to all files.`,
+        );
+      }
+    }
     totalBaseFiles += baseFiles.length;
     totalToProcess += baseFiles.length * locales.length;
   }
@@ -104,6 +157,10 @@ export async function runTranslation({
 
   const handleResult = (result: ProcessTranslationResult) => {
     totalAIRequests += result.aiRequests;
+    totalPromptTokens += result.promptTokens ?? 0;
+    totalCompletionTokens += result.completionTokens ?? 0;
+    totalTokens += result.totalTokens ?? 0;
+    totalCachedPromptTokens += result.cachedPromptTokens ?? 0;
     totalKeysAdded += result.keysAdded;
     totalKeysRemoved += result.keysRemoved;
     totalKeysFallback += result.keysFallback ?? 0;
@@ -128,6 +185,10 @@ export async function runTranslation({
     currentProgress++;
     console.log(`\n[${currentProgress}/${totalToProcess}] ${locale}/${relativeDisplayPath}`);
 
+    if (onProgress) {
+      onProgress({ current: currentProgress, total: totalToProcess, file: relativeDisplayPath, locale });
+    }
+
     try {
       const result = await processTranslation({
         baseJSON,
@@ -137,6 +198,11 @@ export async function runTranslation({
         chunkSize,
         model,
         context,
+        cache,
+        dryRun,
+        maxRetries,
+        retryBaseDelayMs,
+        validate,
         OPENAI_API_KEY,
         translateChunk,
       });
@@ -184,7 +250,7 @@ export async function runTranslation({
   };
 
   if (effectiveFolderMode) {
-    for (const baseFilePath of baseFiles) {
+    await mapPool(baseFiles, parallelFiles, async (baseFilePath) => {
       let baseJSON: any;
 
       try {
@@ -193,7 +259,7 @@ export async function runTranslation({
         console.error(
           `[ai-i18n-translate] Skipping invalid base file ${baseFilePath}: ${baseError.message}`,
         );
-        continue;
+        return;
       }
 
       const relativePath = path
@@ -203,11 +269,11 @@ export async function runTranslation({
 
       fileDetails[relativePath] = [];
 
-      for (const locale of locales) {
+      await mapPool(locales, parallelLocales, async (locale) => {
         const targetFilePath = path.join(basePath, locale, relativePath);
         await processForLocale(baseJSON, locale, targetFilePath, relativePath, fileDetails[relativePath]);
-      }
-    }
+      });
+    });
   }
 
   if (effectiveFileMode) {
@@ -222,13 +288,17 @@ export async function runTranslation({
     const fileName = `${baseLocale}.json`;
     fileDetails[fileName] = [];
 
-    for (const locale of locales) {
+    await mapPool(locales, parallelLocales, async (locale) => {
       const targetFilePath = path.join(basePath, `${locale}.json`);
       await processForLocale(baseJSON, locale, targetFilePath, fileName, fileDetails[fileName]);
-    }
+    });
   }
 
   const executionTime = ((Date.now() - startedAt.getTime()) / 1000).toFixed(2) + "s";
+
+  if (cache) {
+    await saveTranslationCache();
+  }
 
   if (reportOptions?.enabled) {
     const markdown = generateSummaryMarkdown({
@@ -241,6 +311,10 @@ export async function runTranslation({
       totalLocales: locales.length,
       totalFilesProcessed,
       totalAIRequests,
+      totalPromptTokens,
+      totalCompletionTokens,
+      totalTokens,
+      totalCachedPromptTokens,
       totalModifiedFiles,
       totalSyncedFiles,
       totalKeysAdded,

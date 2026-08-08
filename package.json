@@ -1,14 +1,17 @@
 {
   "name": "@tiagogcastro/ai-i18n-translate",
-  "version": "1.2.0",
+  "version": "2.0.0",
   "description": "A TypeScript library to automatically translate JSON localization files while preserving the base language key structure and order using AI.",
-  "author": "Tiago Gonçalves de Castro <tiaguin180@gmail.com> (https://github.com/tiagogcastro)",
+  "author": "Tiago Gonçalves de Castro <tiagogcastro1@gmail.com> (https://github.com/tiagogcastro)",
   "files": [
     "dist"
   ],
   "type": "commonjs",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
+  "bin": {
+    "ai-i18n-translate": "dist/cli/index.js"
+  },
   "engines": {
     "node": ">=18"
   },

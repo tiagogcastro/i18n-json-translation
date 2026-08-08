@@ -1,3 +1,17 @@
+export interface TokenUsage {
+  promptTokens: number;
+  completionTokens: number;
+  totalTokens: number;
+  cachedPromptTokens?: number;
+}
+
+export interface TranslationProgress {
+  current: number;
+  total: number;
+  file: string;
+  locale: string;
+}
+
 export interface ReportOptions {
   enabled: boolean;
   outputPath: string;
@@ -9,7 +23,16 @@ export interface TranslateOptions {
   model: string;
   basePath: string;
   chunkSize?: number;
+  parallelLocales?: number;
+  parallelFiles?: number;
   context?: string;
+  cache?: boolean;
+  dryRun?: boolean;
+  maxRetries?: number;
+  retryBaseDelayMs?: number;
+  gitDiff?: boolean;
+  validate?: boolean;
+  onProgress?: (progress: TranslationProgress) => void;
   reportOptions?: ReportOptions;
   OPENAI_API_KEY?: string;
 }
@@ -36,6 +59,10 @@ export interface TranslationSummary {
   totalLocales: number;
   totalFilesProcessed: number;
   totalAIRequests: number;
+  totalPromptTokens: number;
+  totalCompletionTokens: number;
+  totalTokens: number;
+  totalCachedPromptTokens: number;
   totalModifiedFiles: number;
   totalSyncedFiles: number;
   totalKeysAdded: number;
@@ -93,11 +120,20 @@ export interface ProcessTranslationRequest {
   chunkSize: number;
   model: string;
   context?: string;
+  cache?: boolean;
+  dryRun?: boolean;
+  maxRetries?: number;
+  retryBaseDelayMs?: number;
+  validate?: boolean;
   OPENAI_API_KEY?: string;
 }
 
 export interface ProcessTranslationResult {
   aiRequests: number;
+  promptTokens: number;
+  completionTokens: number;
+  totalTokens: number;
+  cachedPromptTokens: number;
   keysAdded: number;
   keysRemoved: number;
   keysFallback: number;
@@ -107,7 +143,12 @@ export interface ProcessTranslationResult {
   error?: string;
 }
 
-export type TranslateChunkFunction = (req: TranslateChunkRequest) => Promise<Record<string, JsonValue>>;
+export interface TranslateChunkResult {
+  translations: Record<string, JsonValue>;
+  usage?: TokenUsage;
+}
+
+export type TranslateChunkFunction = (req: TranslateChunkRequest) => Promise<TranslateChunkResult>;
 
 export type TranslationJSON = {
   [key: string]: string | number | boolean | null | TranslationJSON | TranslationJSON[];

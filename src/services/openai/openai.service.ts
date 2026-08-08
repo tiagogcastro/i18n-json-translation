@@ -1,5 +1,5 @@
 import { getOpenAIClient } from '@/services/openai/openai.client';
-import { JsonValue, TranslateChunkRequest } from '@/types';
+import { TokenUsage, TranslateChunkRequest, TranslateChunkResult } from '@/types';
 
 /**
  * Strips markdown code fences and extracts the outermost JSON object.
@@ -35,7 +35,7 @@ export const openAITranslateChunk = async ({
   texts,
   OPENAI_API_KEY,
   systemPrompt = "",
-}: TranslateChunkRequest): Promise<Record<string, JsonValue>> => {
+}: TranslateChunkRequest): Promise<TranslateChunkResult> => {
   const client = getOpenAIClient(OPENAI_API_KEY);
 
   const response = await client.chat.completions.create({
@@ -52,8 +52,17 @@ export const openAITranslateChunk = async ({
   const content = response.choices[0]?.message?.content ?? "{}";
   const cleaned = stripJsonFences(content);
 
+  const usage: TokenUsage | undefined = response.usage
+    ? {
+        promptTokens: response.usage.prompt_tokens,
+        completionTokens: response.usage.completion_tokens,
+        totalTokens: response.usage.total_tokens,
+        cachedPromptTokens: response.usage.prompt_tokens_details?.cached_tokens,
+      }
+    : undefined;
+
   try {
-    return JSON.parse(cleaned);
+    return { translations: JSON.parse(cleaned), usage };
   } catch {
     throw new Error(
       "AI returned malformed JSON that could not be parsed. No files were modified for this chunk.",
